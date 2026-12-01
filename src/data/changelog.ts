@@ -12,6 +12,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.9',
+    date: '2026-12-01',
+    title: 'The world in 3D',
+    items: [
+      { title: '3D view', how: 'Press 3D by the zoom buttons (or V): the map is laid over the real terrain of the Earth (mountains made taller so you can see them at this scale), with every army as a little 3D piece: soldiers, tanks, guns, horses, planes and ships, in their nation’s colour with their strength above. Drag to move, right-drag or two fingers to tilt and turn, scroll or pinch to zoom. Clicking works as on the flat map: select provinces and armies, give orders, right-click to move. Press 3D again for the flat map.' },
+      { title: 'Every era', how: 'The world maps use real elevation; Pangea and the Divided States get gentle hills. Map modes (relations, alliances, resources, outbreak) colour the 3D map too.' },
+    ],
+  },
+  {
     version: '0.8.4',
     date: '2026-10-11',
     title: 'The war ministry',

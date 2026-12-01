@@ -9,3 +9,6 @@ data-src/pangea.geojson
 data-src/pangea_places.geojson
 data-src/pangea_turn.json
 data-src/pangea_layout.json
+
+# raw terrain tiles (scripts/build-elevation.ts downloads them)
+data-src/terrain/

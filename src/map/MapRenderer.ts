@@ -175,10 +175,12 @@ export class MapRenderer {
     if (prev && !ownersChanged && this.mapMode !== 'political' && (prev.relations !== state.relations || prev.wars !== state.wars || prev.treaties !== state.treaties)) {
       this.map.provinces.forEach((_, i) => this.applyTint(i));
       this.needsRender = true;
+      this.onRepaint?.();
     }
     if (!ownersChanged) return;
     this.owners = this.map.provinces.map((p) => state.provinces[p.id]?.owner ?? '');
     this.map.provinces.forEach((_, i) => this.applyTint(i));
+    this.onRepaint?.();
     this.buildLines();
     this.buildNationLabels();
     this.buildCapitals();
@@ -194,7 +196,7 @@ export class MapRenderer {
 
   setDiseaseColors(colors: string[]) {
     this.diseaseColors = colors;
-    if (this.mapMode === 'disease') { this.map.provinces.forEach((_, i) => this.applyTint(i)); this.needsRender = true; }
+    if (this.mapMode === 'disease') { this.map.provinces.forEach((_, i) => this.applyTint(i)); this.needsRender = true; this.onRepaint?.(); }
   }
 
   setResourceColors(colors: (string | null)[]) {
@@ -250,12 +252,14 @@ export class MapRenderer {
     this.resourceLayer.visible = mode === 'resources';
     this.map.provinces.forEach((_, i) => this.applyTint(i));
     this.needsRender = true;
+    this.onRepaint?.();
   }
 
   setSelection(id: string | null) {
     const idx = id ? this.map.byId.get(id)?.index ?? null : null;
     if (idx === this.selected) return;
     this.selected = idx;
+    this.onRepaint?.();
     this.nationLabelZoom = 0; // a selected province shows its buildings at any zoom
     this.dirtyOverlay = true;
     this.needsRender = true;
@@ -270,7 +274,12 @@ export class MapRenderer {
     this.needsRender = true;
   }
 
+  /** Armies selected on the map (the 3D view rings them). */
+  selectedArmies: string[] = [];
+
   setArmySelection(ids: string | string[] | null) {
+    this.selectedArmies = ids === null ? [] : Array.isArray(ids) ? ids : [ids];
+    this.onRepaint?.();
     this.armies.setSelected(ids);
   }
 
@@ -290,6 +299,25 @@ export class MapRenderer {
     if (!p) return;
     const fitZoom = Math.min(this.camera.viewW, this.camera.viewH) / (Math.sqrt(p.area) * 8);
     this.camera.flyTo(p.label[0], p.label[1], zoom ?? Math.max(this.camera.zoom, fitZoom));
+    this.onFocus?.(p.label[0], p.label[1]);
+  }
+
+  /** Told when the map flies to a place (the 3D view follows). */
+  onFocus: ((x: number, y: number) => void) | null = null;
+
+  /** The element the map is drawn in, and its canvas (the 3D view sits beside it). */
+  get canvasElement(): HTMLCanvasElement {
+    return this.app.canvas;
+  }
+
+  /** The centre of the view, in world units. */
+  viewCenter(): [number, number] {
+    return this.camera.screenToWorld(this.camera.viewW / 2, this.camera.viewH / 2);
+  }
+
+  /** Pauses drawing (while the 3D view is shown). */
+  setPaused(paused: boolean) {
+    if (paused) this.app.ticker.stop(); else { this.app.ticker.start(); this.needsRender = true; }
   }
 
   private nationColor(i: number): number {
@@ -315,6 +343,30 @@ export class MapRenderer {
     }
     return mix(n.color, this.theme.map.paper, this.theme.map.paperMix);
   }
+
+  // ---- for the 3D view (see map3d/Map3D.ts): the same colours, picking and events ------------
+
+  /** A province's colour in the current map mode (0xRRGGBB). */
+  provinceColor(i: number): number {
+    return this.nationColor(i);
+  }
+
+  get currentMapMode(): MapMode {
+    return this.mapMode;
+  }
+
+  /** The selected province (index), if any. */
+  get selectedIndex(): number | null {
+    return this.selected;
+  }
+
+  /** Reports a click, right-click or hover made in the 3D view, as if it happened on this map. */
+  emit3d(event: 'select' | 'army' | 'command' | 'hover', id: string | null, shift = false) {
+    this.handlers[event].forEach((h) => h(id, { shift }));
+  }
+
+  /** Told when the colours change (map mode, owners, selection), so the 3D view can repaint. */
+  onRepaint: (() => void) | null = null;
 
   private applyTint(i: number) {
     const base = this.nationColor(i);
@@ -620,6 +672,11 @@ export class MapRenderer {
 
   pick(sx: number, sy: number): ProvinceGeo | null {
     const [wx, wy] = this.camera.screenToWorld(sx, sy);
+    return this.pickWorld(wx, wy);
+  }
+
+  /** The province at a point of the map (world units), or null at sea. */
+  pickWorld(wx: number, wy: number): ProvinceGeo | null {
     const C = this.HIT_CELL;
     const list = this.hitGrid.get(Math.floor(wy / C) * Math.ceil(this.map.width / C) + Math.floor(wx / C));
     if (!list) return null;

@@ -19,6 +19,7 @@ import { openSettings } from './menus/settingsScreen';
 import type { MapData } from '../map/mapData';
 import { openEconomy } from './economyPanel';
 import { openPandemic } from './pandemicPanel';
+import type { Map3D } from '../map3d/Map3D';
 import { diseaseChoice } from './nationPicker';
 import { formatShare, healthOf, knownSick, nationHealth, OVERRUN, sickColor } from '../core/pandemic';
 import type { OnlineHud } from '../net/onlineGame';
@@ -173,7 +174,9 @@ export class Hud {
       h('button', { title: 'Zoom in', onclick: () => this.zoomBy(1.6) }, '+'),
       h('button', { title: 'Zoom out', onclick: () => this.zoomBy(1 / 1.6) }, '−'),
       h('button', { title: 'Show whole map', onclick: () => renderer.camera.flyTo(map.width / 2, map.height / 2, renderer.camera.minZoom) }, '⤢'),
+      this.view3dBtn,
     );
+    this.view3dBtn.addEventListener('click', () => void this.toggle3d());
     this.treasuryEl.addEventListener('click', (e) => { e.stopPropagation(); this.toggleStockMenu(); });
     this.plagueEl.addEventListener('click', () => this.openPandemic());
     document.addEventListener('pointerdown', (e) => {
@@ -696,6 +699,37 @@ export class Hud {
 
   private paintDisease = () => {};
 
+  // ---- the 3D view ----------------------------------------------------------------------------
+  private view3dBtn = h('button', { class: 'view3d-btn', title: '3D view: terrain and troops in 3D (V). Drag to move, right-drag or two fingers to tilt and turn, scroll or pinch to zoom.' }, '3D');
+  private map3d: Map3D | null = null;
+  private building3d = false;
+
+  /** Switches between the flat map and the 3D view (built on first use). */
+  private async toggle3d() {
+    if (this.building3d) return;
+    if (!this.map3d) {
+      this.building3d = true;
+      this.view3dBtn.textContent = '…';
+      this.toast('Building the 3D world…', 'info');
+      try {
+        const { Map3D } = await import('../map3d/Map3D');
+        this.map3d = await Map3D.create(this.renderer.canvasElement.parentElement!, this.map, this.store.world, this.renderer, () => this.state);
+        if (import.meta.env.DEV) Object.assign(window, { map3d: this.map3d });
+      } catch (e) {
+        this.toast(`The 3D view could not start on this device: ${(e as Error).message}`, 'alert');
+        return;
+      } finally {
+        this.building3d = false;
+        this.view3dBtn.textContent = '3D';
+      }
+    }
+    const on = !this.map3d.isVisible;
+    this.map3d.setVisible(on);
+    this.view3dBtn.classList.toggle('active', on);
+    this.view3dBtn.setAttribute('aria-pressed', String(on));
+    audio.play('click');
+  }
+
   /** The pandemic window (P). */
   private openPandemic(target?: string, intro = false) {
     if (!this.state.disease || !this.state.playerNation) return;
@@ -774,6 +808,7 @@ export class Hud {
     else if (e.key === 't' || e.key === 'T') { this.toggleStockMenu(false); this.openTreasury(); }
     else if (e.key === 'm' || e.key === 'M') this.setMapMode(this.mapMode === 'political' ? 'relations' : this.mapMode === 'relations' ? 'alliances' : this.mapMode === 'alliances' ? 'resources' : this.mapMode === 'resources' && this.state.disease ? 'disease' : 'political');
     else if (e.key === 'p' || e.key === 'P') this.openPandemic();
+    else if (e.key === 'v' || e.key === 'V') void this.toggle3d();
     else if (e.key === 'h' || e.key === 'H' || e.key === '?') void this.withPause(() => openHowToPlay(), true);
   }
 

@@ -139,6 +139,7 @@ const SECTIONS: Section[] = [
       ['T', 'Treasury'],
       ['P', 'The pandemic window (Pandemic era)'],
       ['L', 'Ledger'],
+      ['V', 'The 3D view: real terrain and 3D troops (or the 3D button by the zoom controls). Drag to move, right-drag or two fingers to tilt and turn, scroll or pinch to zoom; clicks work as on the flat map. Terrain: Mapzen Terrain Tiles on AWS Open Data (SRTM, ETOPO1, GMTED and others).'],
       ['M', 'Next map mode (nations, relations, alliances, resources; outbreak in the Pandemic era)'],
       ['H or ?', 'This screen'],
       ['Esc', 'Cancel a strike, clear the selection, or open the menu'],

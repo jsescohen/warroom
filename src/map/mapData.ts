@@ -42,10 +42,12 @@ export interface MapData {
   borders: BorderSeg[];
   /** Background land (polygons of flat rings): shows land outside any province. */
   land: number[][][];
+  /** How the map was projected (the 3D view needs it to lay real terrain under the map). */
+  meta: { projection?: string; latTop?: number; latBottom?: number; source?: string };
 }
 
 interface MapFile {
-  meta: { width: number; height: number; source: string };
+  meta: { width: number; height: number; source: string; projection?: string; latTop?: number; latBottom?: number };
   topology: any;
   borders: { a: number; b: number; c: number[] }[];
   land?: number[][][];
@@ -130,6 +132,7 @@ export function parseMap(id: string, file: MapFile): MapData {
     byId: new Map(provinces.map((p) => [p.id, p])),
     borders: file.borders.map((b) => ({ a: b.a, b: b.b, coords: b.c })),
     land: file.land ?? [],
+    meta: { projection: file.meta.projection, latTop: file.meta.latTop, latBottom: file.meta.latBottom, source: file.meta.source },
   };
 }
 
