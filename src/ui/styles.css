@@ -684,3 +684,7 @@ body.targeting canvas { cursor: crosshair !important; }
 .work-list .bar { grid-column: 1 / -1; }
 
 .econ-why { flex-basis: 100%; font-size: 11px; line-height: 1.3; color: var(--danger); margin: -2px 0 4px; }
+
+.feedback-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.feedback-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.feedback-filters .btn.small { margin-left: 0; }

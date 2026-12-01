@@ -41,6 +41,27 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
  * Admin panel (?admin): let players into the beta, revoke access, and open anyone's saved games
  * read-only. Live multiplayer games will be listed under "Games" once they exist.
  */
+/**
+ * The open feedback as one block of text for Claude: grouped into bugs, balance and ideas, each
+ * with who sent it, when and where in the game, plus the most frequent error reports.
+ */
+function feedbackDigest(items: FeedbackItem[], errors: ErrorItem[]): string {
+  const open = items.filter((f) => f.status === 'new').sort((a, b) => a.createdAt - b.createdAt);
+  const groups: [string, string][] = [['bug', 'Bugs'], ['balance', 'Balance'], ['idea', 'Ideas'], ['other', 'Other']];
+  const line = (f: FeedbackItem) => {
+    const c = f.context;
+    const where = [c.era, c.date, c.nation, c.difficulty, c.screen ? `screen ${c.screen}` : ''].filter(Boolean).join(', ');
+    return `- [${f.id}] ${f.username ?? 'someone'}, ${new Date(f.createdAt).toISOString().slice(0, 10)}${where ? ` (${where})` : ''}${f.hasSave ? ' [game attached]' : ''}: ${f.text.replace(/\s+/g, ' ').trim()}`;
+  };
+  const parts = [`Warroom feedback: ${open.length} open report${open.length === 1 ? '' : 's'}. Please check the bugs and fix them, rebalance what needs it, and keep the ideas on the idea list.`];
+  for (const [id, label] of groups) {
+    const list = open.filter((f) => f.category === id);
+    if (list.length) parts.push('', `## ${label} (${list.length})`, ...list.map(line));
+  }
+  if (errors.length) parts.push('', `## Error reports (${errors.length})`, ...errors.slice(0, 15).map((e) => `- x${e.count}: ${e.message}${e.context.scenarioId ? ` (${e.context.scenarioId})` : ''}\n  ${e.stack.split('\n').slice(0, 3).join(' | ')}`));
+  return parts.join('\n');
+}
+
 export async function showAdminPanel(root: HTMLElement, actions: { menu(): void; spectate(user: string, save: string): void; spectateFeedback(id: string): void }) {
   if (!currentUser()?.admin) {
     root.replaceChildren(h('div', { class: 'loading' }, h('div', null, 'Admins only.', h('div', null, h('button', { class: 'btn', onclick: actions.menu }, 'Main menu')))));
@@ -48,6 +69,7 @@ export async function showAdminPanel(root: HTMLElement, actions: { menu(): void;
   }
   let users: AdminUser[] = [];
   let feedback: FeedbackItem[] = [];
+  let feedbackFilter = 'all';
   let errors: ErrorItem[] = [];
   let stats: Record<string, StatsItem> = {};
   const openError = new Set<string>();
@@ -215,8 +237,20 @@ export async function showAdminPanel(root: HTMLElement, actions: { menu(): void;
     ];
     fill(tabs, ...labels.map(([id, label]) => h('button', { class: id === tab ? 'active' : '', role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; render(); } }, label)));
     if (tab === 'feedback') {
-      const sorted = [...feedback].sort((a, b) => (a.status === b.status ? b.createdAt - a.createdAt : a.status === 'new' ? -1 : 1));
-      fill(list, ...(sorted.length ? sorted.map(feedbackRow) : [h('p', { class: 'dim' }, 'No feedback yet. Testers send it with the ✎ button in a game or from the main menu.')]));
+      const shown = feedback.filter((f) => feedbackFilter === 'all' || f.category === feedbackFilter);
+      const sorted = [...shown].sort((a, b) => (a.status === b.status ? b.createdAt - a.createdAt : a.status === 'new' ? -1 : 1));
+      const open = (cat: string) => feedback.filter((f) => f.status === 'new' && (cat === 'all' || f.category === cat)).length;
+      const filters: [string, string][] = [['all', 'All'], ['bug', 'Bugs'], ['balance', 'Balance'], ['idea', 'Ideas'], ['other', 'Other']];
+      const copy = h('button', { class: 'btn primary', title: 'Every open report, sorted into bugs, balance and ideas, with the error reports: paste it to Claude to have it checked and fixed', onclick: async () => {
+        const text = feedbackDigest(feedback, errors);
+        try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied: paste it to Claude'; } catch { window.prompt('Copy this and paste it to Claude', text); }
+      } }, 'Copy all open feedback for Claude');
+      fill(list,
+        h('div', { class: 'feedback-tools' },
+          h('div', { class: 'feedback-filters' }, ...filters.map(([id, label]) => h('button', { class: `btn small${feedbackFilter === id ? ' primary' : ''}`, onclick: () => { feedbackFilter = id; render(); } }, `${label} (${open(id)})`))),
+          copy),
+        feedbackFilter === 'idea' ? h('p', { class: 'dim' }, 'The ideas list: everything players suggested. Mark one Done once it is in the game.') : null,
+        ...(sorted.length ? sorted.map(feedbackRow) : [h('p', { class: 'dim' }, feedback.length ? 'Nothing in this list.' : 'No feedback yet. Testers send it with the ✎ button in a game or from the main menu.')]));
       return;
     }
     if (tab === 'errors') {
